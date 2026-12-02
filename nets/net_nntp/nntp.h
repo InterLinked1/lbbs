@@ -379,10 +379,20 @@ int authorized_inpeer_for_group_locked(struct nntp_session *nntp, const char *gr
 /* Because only group APIs that need to be accessed from the active and spool implementations
  * are available here, and we are normally locked there, only LOCKED variants should appear here: */
 
-int group_create(const char *groupname, const char *status, const char *creator, const char *description);
-int group_exists(const char *groupname);
-int group_update_counts_locked(const char *groupname, int high, int low, int count);
-int group_assign_article_number_locked(const char *groupname, int *restrict article_num, int *restrict last);
+int group_create(const char *groupname, const char *status, const char *creator, const char *description) __attribute__((nonnull (1,2,3,4)));
+int group_exists(const char *groupname) __attribute__((nonnull (1)));
+int group_update_counts_locked(const char *groupname, int high, int low, int count) __attribute__((nonnull (1)));
+
+/*!
+ * \brief Assign an article number for the next article in this group
+ * \param groupname
+ * \param[in/out] article_num Will be set to the next article number, or 0 if the group is full. Pass in 0 to auto-assign article number or requested article number otherwise (for xrefslave)
+ * \param last
+ * \retval 0 on success, nonzero on error
+ * \note Must be called locked
+ */
+int group_assign_article_number_locked(const char *groupname, int *restrict article_num, int *restrict last) __attribute__((nonnull (1,2,3)));
+
 int group_get_stats_locked(const char *groupname, int *last, int *high, int *low, int *count);
 
 /* Abstract spool and active file interfaces
@@ -436,9 +446,9 @@ int active_group_list_newgroups(struct nntp_session *nntp, time_t newerthan);
 /* News spool */
 int spool_init(void);
 void spool_cleanup(void);
-int spool_group_create(const char *groupname);
-int spool_group_delete(const char *groupname);
-int spool_group_exists(const char *groupname);
+int spool_group_create(const char *groupname) __attribute__((nonnull (1)));
+int spool_group_delete(const char *groupname) __attribute__((nonnull (1)));
+int spool_group_exists(const char *groupname) __attribute__((nonnull (1)));
 
 /*!
  * \brief Send NEWNEWS response (excluding 230 response line)

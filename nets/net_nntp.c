@@ -2207,13 +2207,6 @@ int group_update_counts_locked(const char *groupname, int high, int low, int cou
 	return __group_update_locked(groupname, NULL, -1, high, low, count, NULL, NULL);
 }
 
-/*!
- * \brief Assign an article number for the next article in this group
- * \param groupname
- * \param[in/out] article_num Will be set to the next article number, or 0 if the group is full. Pass in 0 to auto-assign article number or requested article number otherwise (for xrefslave)
- * \retval 0 on success, nonzero on error
- * \note Must be called locked
- */
 int group_assign_article_number_locked(const char *groupname, int *restrict article_num, int *restrict last)
 {
 	struct group_info g;
@@ -4952,6 +4945,10 @@ static int nntp_process(struct nntp_session *nntp, struct readline_data *rldata,
 		}
 	} else if (!strcasecmp(command, "GROUP")) { /* Note, this command can be used in either mode */
 		int low, high, count;
+		if (strlen_zero(s) || strchr(s, ' ')) { /* This is a different check than REQUIRE_GROUP (which ensures a group is already selected) */
+			nntp_send(nntp, NNTP_ERR_SYNTAX, "Syntax is: GROUP newsgroup");
+			return 0;
+		}
 		if (!group_exists(s)) {
 			nntp_send(nntp, NNTP_FAIL_BAD_GROUP, "%s is unknown", s);
 			return 0;

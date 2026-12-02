@@ -761,7 +761,7 @@ static int load_suckfile(struct suck_feed *sf, struct upstream_groups *grps, tim
 		grp = strsep(&tmp, " ");
 		hi = strsep(&tmp, " ");
 		/* No need to trim trailing LF, atol will stop at the first non-numeric char */
-		if (strlen_zero(hi)) {
+		if (strlen_zero(grp) || strlen_zero(hi)) {
 			bbs_error("Suckfile %s line %d: malformed\n", suckfile, lineno);
 			continue;
 		}

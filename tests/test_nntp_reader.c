@@ -734,6 +734,9 @@ static int run(void)
 	CLIENT_EXPECT_CODE(client3, NNTP_OK_LIST);
 	CLIENT_EXPECT(client3, ".");
 
+	SWRITE(client3, "GROUP\r\n");
+	CLIENT_EXPECT_CODE(client3, NNTP_ERR_SYNTAX);
+
 	SWRITE(client3, "GROUP misc.test\r\n");
 	CLIENT_EXPECT_CODE(client3, NNTP_ERR_ACCESS);
 
