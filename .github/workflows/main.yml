@@ -27,6 +27,24 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: wget -q https://code.phreaknet.org/bbs/rootfs.tar.gz
   # Stage 2: Actual Builds
+  ubuntu-26-arm:
+    needs: rootfs
+    runs-on: ubuntu-26.04-arm
+    name: Ubuntu 26.04 ARM
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Install prereqs
+        run: |
+          sudo sed -i 's/azure\.//' /etc/apt/sources.list
+          sudo ./scripts/install_prereq.sh 1
+      - name: Build LBBS
+        run: |
+          sudo make modcheck
+          sudo make -j$(nproc) || sudo make NOISY_BUILD=1
+          sudo make install
+          sudo make samples
+          sudo make tests
   ubuntu-26:
     runs-on: ubuntu-24.04
     name: Ubuntu 26.04
