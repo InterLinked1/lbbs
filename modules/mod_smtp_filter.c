@@ -81,14 +81,20 @@ static int prepend_received(struct smtp_filter_data *f)
 		char hostname[256];
 		/* We allow for running this filter even without a node (e.g. for injected mail, such as mailing list posts). */
 		if (f->node) {
-			bbs_get_hostname(f->node->ip, hostname, sizeof(hostname)); /* Look up the sending IP */
+			if (bbs_get_hostname(f->node->ip, hostname, sizeof(hostname))) { /* Look up the sending IP */
+				hostname[0] = '\0';
+			} else if (!bbs_str_isprint(hostname)) {
+				bbs_warning("Hostname for %s contains unprintable characters? Discarding...\n", f->node->ip);
+				hostname[0] = '\0';
+			}
 		}
 		/* The first hostname is the HELO/EHLO hostname.
 		 * The second one is the reverse DNS hostname */
-		smtp_filter_write(f, "Received: from %s (%s [%s])\r\n\tby %s with %s%s\r\n\t%s%s%s%s\r\n",
+		smtp_filter_write(f, "Received: from %s (%s%s[%s])\r\n\tby %s with %s%s\r\n\t%s%s%s%s\r\n",
 			S_OR(f->helohost, "localhost"),
 			/* Do not use S_COR for the below two: f->node is not a string */
 			f->node ? hostname : "localhost",
+			f->node && s_strlen_zero(hostname) ? "" : " ",
 			f->node ? f->node->ip : "127.0.0.1",
 			smtp_hostname(), prot,
 			S_COR(recipient, "", ";"),
