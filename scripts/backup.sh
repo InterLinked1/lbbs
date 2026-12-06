@@ -194,9 +194,26 @@ fi
 TAR_BASE="lbbs_$(date +"%Y%m%d_%H%M%S").tar"
 if [ "$GPG_PUBKEY" != "" ]; then
 	printf " ! %s\n" "tar -c $DIRS $FILES" # Print executed command
+	ls -la /tmp/file* >/dev/null 2>&1
+	if [ $? -eq 0 ]; then
+		GPG_ZEROBYTE_TEMPFILES_PREEXISTING=1
+	fi
 	tar -c $DIRS $FILES 2>/dev/null | gpg --encrypt --recipient-file ${GPG_PUBKEY} --compress-algo zlib --output ${TAR_BASE}.gpg
-	printf "Backed up to encrypted tarball %s in current directory\n" "$TAR_BASE.gpg"
-	ls -la "$TAR_BASE.gpg"
+	if [ -f ${TAR_BASE}.gpg ]; then
+		printf "Backed up to encrypted tarball %s in current directory\n" "$TAR_BASE.gpg"
+		ls -la "$TAR_BASE.gpg"
+	else
+		printf "Failed to create encrypted tarball %s\n" "$TAR_BASE.gpg" >&2
+	fi
+	# gpg can leave empty /tmp/fileXXXXXX files lingering if we run out of disk space, log an error if that occurs since it means the backup is incomplete
+	ls -la /tmp/file* >/dev/null 2>&1
+	if [ $? -eq 0 ] && [ "$GPG_ZEROBYTE_TEMPFILES_PREEXISTING" != "1" ]; then
+		printf "Looks like gpg left some zero-byte files in /tmp (probably out of disk space):\n" >&2
+		ls -la /tmp/file* >&2
+		find /tmp -maxdepth 1 -type f -name "file*" -size 0 -delete # Delete the useless 0-byte files
+		df -h / >&2
+		printf "This backup was probably corrupted; please free sufficient disk space and retry the backup\n" >&2
+	fi
 else
 	TAR_GZ_NAME="${TAR_BASE}.gz"
 	# This will contain a lot of files, don't list them all
