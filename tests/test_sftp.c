@@ -109,7 +109,7 @@ cleanup:
 	return NULL;
 }
 
-static int do_sftp(ssh_session session)
+static int do_sftp(ssh_session session, int exit_nicely)
 {
 	char buf[128];
 	int res = -1;
@@ -123,6 +123,7 @@ static int do_sftp(ssh_session session)
 
 	sftp = sftp_new(session);
 	if (!sftp) {
+		bbs_error("Failed to create new SFTP session: %s\n", ssh_get_error(session));
 		return -1;
 	}
 
@@ -220,15 +221,24 @@ static int do_sftp(ssh_session session)
 
 cleanup:
 	free_if(path);
-	if (file) {
-		sftp_close(file);
-	}
-	if (dir) {
-		sftp_closedir(dir);
+	if (exit_nicely) {
+		if (file) {
+			sftp_close(file);
+		}
+		if (dir) {
+			sftp_closedir(dir);
+		}
 	}
 	sftp_free(sftp);
 	return res;
 }
+
+#define START_SSH_SESSION(sess_num) \
+	session = start_ssh(); \
+	if (!session) { \
+		bbs_error("Failed to start SSH session %d\n", sess_num); \
+		goto cleanup; \
+	}
 
 static int run(void)
 {
@@ -236,12 +246,8 @@ static int run(void)
 	int res = -1;
 
 	/* First session, disconnect cleanly at the end */
-	session = start_ssh();
-	if (!session) {
-		bbs_error("Failed to start SSH session 1\n");
-		goto cleanup;
-	}
-	if (do_sftp(session)) {
+	START_SSH_SESSION(1);
+	if (do_sftp(session, 1)) {
 		goto cleanup;
 	}
 	ssh_disconnect(session);
@@ -255,13 +261,18 @@ static int run(void)
 	 * into the second session. */
 	usleep(250000);
 
-	/* Second session, don't disconnect cleanly at the end */
-	session = start_ssh();
-	if (!session) {
-		bbs_error("Failed to start SSH session 2\n");
+	/* Repeat without CLOSE or CLOSEDIR before terminating session: */
+	START_SSH_SESSION(2);
+	if (do_sftp(session, 0)) {
 		goto cleanup;
 	}
-	if (do_sftp(session)) {
+	ssh_disconnect(session);
+	ssh_free(session);
+	usleep(250000); /* See above */
+
+	/* Last session, don't disconnect cleanly at the end */
+	START_SSH_SESSION(3);
+	if (do_sftp(session, 1)) {
 		goto cleanup;
 	}
 	close(ssh_get_fd(session)); /* Rudely close the socket instead of doing a proper application-layer shutdown first to see how net_ssh reacts */

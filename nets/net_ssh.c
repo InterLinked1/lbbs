@@ -1827,9 +1827,7 @@ static int do_sftp(struct bbs_node *node, ssh_session session, ssh_channel chann
 	char defaultdir[PATH_MAX];
 	sftp_session sftp;
 	int res;
-	FILE *fp = NULL;
 	int fd;
-	DIR *dir = NULL;
 	struct sftp_info *info = NULL;
 	ssh_string handle;
 	struct stat st;
@@ -1882,28 +1880,42 @@ static int do_sftp(struct bbs_node *node, ssh_session session, ssh_channel chann
 			case SFTP_OPENDIR:
 				SFTP_MAKE_PATH();
 				SFTP_ENSURE_TRUE2(bbs_transfer_canaccess, node);
-				dir = opendir(mypath);
-				if (!dir) {
-					handle_errno(msg);
-				} else if (!(info = alloc_sftp_info())) {
-					handle_errno(msg);
-					closedir(dir); /* Do this after so we don't mess up errno */
-					dir = NULL;
-				} else {
-					info->dir = dir;
-					info->type = TYPE_DIR;
-					info->name = strdup(msg->filename);
-					info->realpath = strdup(mypath);
-					info->node = node;
-					info->homedir = !strcmp(userpath, "/home") || !strcmp(userpath, "/home/"); /* Are we listing all the home directories? */
-					bbs_debug(4, "Opened user directory '%s' (home dir: %d)\n", userpath, info->homedir);
-					handle = sftp_handle_alloc(msg->sftp, info);
-					sftp_reply_handle(msg, handle);
-					free(handle);
-					handle = NULL;
+
+				if (info) {
+					bbs_debug(4, "Received OPENDIR request, but info is still allocated, freeing before continuing...\n");
+					sftp_free_info(info);
+					info = NULL;
+				}
+
+				/* Additional scope so we can declare DIR* here: */
+				{
+					DIR *dir = opendir(mypath);
+					if (!dir) {
+						handle_errno(msg);
+					} else if (!(info = alloc_sftp_info())) {
+						handle_errno(msg);
+						closedir(dir); /* Do this after so we don't mess up errno */
+					} else {
+						info->dir = dir; /* Steal the directory handle */
+						info->type = TYPE_DIR;
+						info->name = strdup(msg->filename);
+						info->realpath = strdup(mypath);
+						info->node = node;
+						info->homedir = !strcmp(userpath, "/home") || !strcmp(userpath, "/home/"); /* Are we listing all the home directories? */
+						bbs_debug(4, "Opened user directory '%s' (home dir: %d)\n", userpath, info->homedir);
+						handle = sftp_handle_alloc(msg->sftp, info);
+						sftp_reply_handle(msg, handle);
+						free(handle);
+						handle = NULL;
+					}
 				}
 				break;
 			case SFTP_OPEN:
+				if (info) {
+					bbs_debug(4, "Received OPEN request, but info is still allocated, freeing before continuing...\n");
+					sftp_free_info(info);
+					info = NULL;
+				}
 				if (msg->flags & O_CREAT) {
 					/* If we fail to build a path to create a file, then we probably don't have permission to create it there */
 					SFTP_MAKE_PATH_NOCHECK_CUST_ERRNO(EPERM); /* Might be opening a file that doesn't currently exist */
@@ -1916,16 +1928,16 @@ static int do_sftp(struct bbs_node *node, ssh_session session, ssh_channel chann
 				if (fd < 0) {
 					handle_errno(msg);
 				} else {
-					fp = fdopen(fd, fopen_flags(sftp_io_flags((int) msg->flags)));
+					FILE *fp = fdopen(fd, fopen_flags(sftp_io_flags((int) msg->flags)));
 					if (!fp) {
 						handle_errno(msg);
 					} else if (!(info = alloc_sftp_info())) {
 						handle_errno(msg);
-						close(fd); /* Do this after so we don't mess up errno */
+						fclose(fp); /* Do this after so we don't mess up errno (and since we fdopen'd, fclose is sufficient, no need to close(fd) here) */
 					} else {
 						struct bbs_file_transfer_event event;
 						info->type = TYPE_FILE;
-						info->file = fp;
+						info->file = fp; /* Steal the file handle */
 						info->name = strdup(msg->filename);
 						info->realpath = strdup(mypath);
 						info->node = node;
@@ -1973,10 +1985,6 @@ static int do_sftp(struct bbs_node *node, ssh_session session, ssh_channel chann
 					}
 					sftp_handle_remove(msg->sftp, info);
 					sftp_free_info(info);
-					/* These are all pointers of different types,
-					 * so we can't assign them all to NULL on the same line: */
-					dir = NULL;
-					fp = NULL;
 					info = NULL;
 					sftp_reply_status(msg, SSH_FX_OK, NULL);
 				}
@@ -2052,14 +2060,6 @@ cleanup:
 		bbs_debug(7, "Closing info still open at SFTP session end\n");
 		sftp_free_info(info);
 		info = NULL;
-	}
-	if (fp) {
-		bbs_debug(7, "Closing file still open at SFTP session end\n");
-		fclose(fp);
-	}
-	if (dir) {
-		bbs_debug(7, "Closing directory still open at SFTP session end\n");
-		closedir(dir);
 	}
 	sftp_server_free(sftp);
 	return SSH_ERROR;
