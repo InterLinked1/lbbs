@@ -127,7 +127,7 @@ static int page_single(struct bbs_paging_recipient *recipient, struct bbs_paging
 	char buf[1024];
 	ssize_t res;
 	int saved_errno = 0;
-	int starttls_supported = 0, subj_supported = 0, call_supported;
+	int starttls_supported = 0, subj_supported = 0, call_supported = 0;
 
 	if (!data->gateway) {
 		bbs_error("Gateway was not set\n");
