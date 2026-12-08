@@ -1164,6 +1164,7 @@ static int node_info(int fd, unsigned int nodenum)
 	bbs_dprintf(fd, BBS_FMT_S, "Node PTY Slave Name", n->slavename);
 	bbs_dprintf(fd, BBS_FMT_D, "Node PTY Thread ID", bbs_pthread_tid(n->ptythread));
 	bbs_dprintf(fd, BBS_FMT_D, "Node Thread ID", bbs_pthread_tid(n->thread));
+	bbs_dprintf(fd, BBS_FMT_S, "Secure", BBS_YN(n->secure));
 	bbs_dprintf(fd, BBS_FMT_S, "User", bbs_username(n->user));
 	if (bbs_user_is_guest(n->user)) {
 		bbs_dprintf(fd, BBS_FMT_S, "Guest Name/Alias",  S_IF(n->user->guestname));

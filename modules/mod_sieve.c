@@ -258,7 +258,7 @@ static int my_keep(sieve2_context_t *s, void *varg)
 static int my_errparse(sieve2_context_t *s, void *varg)
 {
 	struct sieve_exec *sieve = varg;
-	bbs_warning("Error parsing script %s on line %d: %s\n", sieve->scriptpath, sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));
+	bbs_notice("Error parsing script %s on line %d: %s\n", sieve->scriptpath, sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));
 	sieve->error_parse = 1;
 	if (!sieve->errormsg) {
 		asprintf(&sieve->errormsg, "line %d: %s", sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));
@@ -269,7 +269,7 @@ static int my_errparse(sieve2_context_t *s, void *varg)
 static int my_erraddress(sieve2_context_t *s, void *varg)
 {
 	struct sieve_exec *sieve = varg;
-	bbs_warning("Error parsing address: %s\n", sieve2_getvalue_string(s, "message"));
+	bbs_notice("Error parsing address: %s\n", sieve2_getvalue_string(s, "message"));
 	sieve->error_parse = 1;
 	if (!sieve->errormsg) {
 		asprintf(&sieve->errormsg, "line %d: %s", sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));
@@ -280,7 +280,7 @@ static int my_erraddress(sieve2_context_t *s, void *varg)
 static int my_errheader(sieve2_context_t *s, void *varg)
 {
 	struct sieve_exec *sieve = varg;
-	bbs_warning("Error parsing header in %s on line %d: %s\n", sieve->scriptpath, sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));
+	bbs_notice("Error parsing header in %s on line %d: %s\n", sieve->scriptpath, sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));
 	sieve->error_parse = 1;
 	if (!sieve->errormsg) {
 		asprintf(&sieve->errormsg, "line %d: %s", sieve2_getvalue_int(s, "lineno"), sieve2_getvalue_string(s, "message"));

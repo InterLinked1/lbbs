@@ -44,26 +44,9 @@ static int sieve_port = DEFAULT_SIEVE_PORT;
 struct sieve_session {
 	struct bbs_node *node;
 	struct mailbox *mbox;
-	FILE *fp;
 	const char *sievedir; /* Directory containing the mailbox's Sieve scripts (~/.config for personal mailboxes) */
 	const char *symlinkdir; /* Directory containing the .sieve symlink to the active Sieve script (always the mailbox's maildir) */
-	char *scriptname;
-	char template[TMPNAME_BUFSIZ];
-	long unsigned int quotaleft;
-	unsigned int uploadsofar;
-	unsigned int uploadexpected;
-	unsigned int dostarttls:1;
 };
-
-static void sieve_cleanup(struct sieve_session *sieve)
-{
-	free_if(sieve->scriptname);
-	if (sieve->fp) {
-		fclose(sieve->fp);
-		sieve->fp = NULL;
-		unlink(sieve->template);
-	}
-}
 
 #define sieve_send(sieve, fmt, ...) bbs_node_fd_writef(sieve->node, sieve->node->wfd, fmt "\r\n", ## __VA_ARGS__); bbs_debug(5, "%p <= " fmt "\n", sieve, ## __VA_ARGS__);
 
@@ -120,6 +103,12 @@ static int sieve_script_name_to_path(struct sieve_session *sieve, const char *s,
 	if (strstr(s, "..")) {
 		return -1;
 	}
+	snprintf(buf, len, "%s/%s.sieve", s, s);
+
+
+	snprintf(buf, len, "%s/%s.sieve", sieve->sievedir, sieve->sievedir);
+
+
 	snprintf(buf, len, "%s/%s.sieve", sieve->sievedir, s);
 	if (!bbs_file_exists(buf)) {
 		return 1;
@@ -127,14 +116,23 @@ static int sieve_script_name_to_path(struct sieve_session *sieve, const char *s,
 	return 0;
 }
 
-static int putscript_helper(struct sieve_session *sieve, char *s, int put)
+static int putscript_helper(struct sieve_session *sieve, char *s, int put, struct readline_data *rldata)
 {
 	char *name = NULL; /* Can't be used uninitialized, but make gcc happy */
 	char *literal;
 	unsigned int bytes;
 	char putpath[256];
+	char template[TMPNAME_BUFSIZ];
+	FILE *fp;
+	long unsigned int quotaleft;
+	unsigned int uploadsofar;
+	unsigned int uploadexpected;
+	char *errormsg = NULL;
+	const char *scriptname = NULL;
+
 	REQUIRE_AUTH();
 	REQUIRE_ARGS(s);
+
 	if (put) {
 		SHIFT_OPTIONALLY_QUOTED_ARG(name, s);
 		REQUIRE_ARGS(s);
@@ -152,57 +150,78 @@ static int putscript_helper(struct sieve_session *sieve, char *s, int put)
 		return 0;
 	}
 	if (put && sieve_script_name_to_path_noexist(sieve, name, putpath, sizeof(putpath))) {
-		sieve_send(sieve, "NO \"Invalid name\"\n");
+		sieve_send(sieve, "NO \"Invalid name\"\"");
 		return 0;
 	}
+
 	/* A non-synchronizing litereal is used for ManageSieve
 	 * (also possible with IMAP, but not required for a server to support that).
 	 * This means the input follows, and in fact may already be in the readline
 	 * buffer. */
-	bbs_renamable_tempname("sieveput", sieve->template, sizeof(sieve->template));
-	sieve->fp = bbs_mkftemp(sieve->template, 0600);
-	sieve->uploadexpected = bytes + 2; /* Add 2 for the final CR LF */
-	sieve->uploadsofar = 0;
-	sieve->quotaleft = mailbox_quota_remaining(sieve->mbox);
+	bbs_renamable_tempname("sieveput", template, sizeof(template));
+	fp = bbs_mkftemp(template, 0600);
+	if (!fp) {
+		sieve_send(sieve, "NO \"Couldn't create script\"");
+		return -1;
+	}
+	uploadexpected = bytes + 2; /* +2 for the final CR LF, which is not included in the literal size */
+	uploadsofar = 0;
+	quotaleft = mailbox_quota_remaining(sieve->mbox);
 	if (put) {
-		sieve->scriptname = strdup(putpath);
+		scriptname = putpath;
 	}
-	if (!sieve->fp) {
-		sieve_send(sieve, "BAD \"Server error\"");
+
+	for (;;) {
+		ssize_t res = bbs_node_readline(sieve->node, rldata, "\r\n", 300000); /* Must be at least 30 minutes per RFC 5804, though that seems excessive */
+		if (res < 0) {
+			fclose(fp);
+			unlink(template);
+			return -1;
+		}
+		uploadsofar += (unsigned int) res + 2; /* Add the CR LF back */
+		if (scriptname && uploadsofar > quotaleft) { /* Only check quota for PUTSCRIPT, but not CHECKSCRIPT */
+			sieve_send(sieve, "NO (QUOTA/MAXSIZE) Quota exceeded");
+			break; /* Extreme, but it's highly unlikely anyone would exceed email quota by uploading a Sieve script... come on, folks. */
+		}
+		fwrite(rldata->buf, sizeof(char), (size_t) res, fp); /* Append */
+		if (uploadsofar >= uploadexpected) {
+			if (uploadsofar > uploadexpected) { /* We already added 2 for the final CR LF so should never be more than */
+				bbs_warning("Received %u/%u byte upload\n", uploadsofar, uploadexpected);
+			} else {
+				bbs_debug(5, "Received %u/%u byte upload\n", uploadsofar, uploadexpected);
+			}
+			break;
+		}
+		fwrite("\r\n", sizeof(char), STRLEN("\r\n"), fp); /* Add the CR LF that was stripped */
 	}
+
+	/* Just finished a file upload. */
+	fclose(fp);
+
+	/* Check its validity */
+	if (sieve_validate_script(template, sieve->mbox, &errormsg)) {
+		sieve_send(sieve, "NO \"%s\"", S_IF(errormsg));
+		unlink(template);
+	} else {
+		/* If we're good to go, rename the file if we have a target. */
+		if (scriptname) { /* PUTSCRIPT (but not CHECKSCRIPT) */
+			if (bbs_rename(template, scriptname)) {
+				sieve_send(sieve, "NO \"Server error\"");
+				unlink(template);
+				goto doneupload;
+			}
+		}
+		sieve_send(sieve, "OK");
+	}
+
+doneupload:
+	free_if(errormsg);
 	return 0;
 }
 
-static int sieve_process(struct sieve_session *sieve, char *s, char *buf2, size_t buf2len)
+static int sieve_process(struct sieve_session *sieve, char *s, char *buf2, size_t buf2len, struct readline_data *rldata)
 {
-	char *command;
-
-	if (sieve->fp) {
-		char *errormsg = NULL;
-		/* Just finished a file upload. */
-		fclose(sieve->fp);
-		sieve->fp = NULL;
-		/* Check its validity */
-		if (sieve_validate_script(sieve->template, sieve->mbox, &errormsg)) {
-			sieve_send(sieve, "NO \"%s\"", S_IF(errormsg));
-			unlink(sieve->template);
-		} else {
-			/* If we're good to go, rename the file if we have a target. */
-			if (sieve->scriptname) { /* PUTSCRIPT (but not CHECKSCRIPT) */
-				if (bbs_rename(sieve->template, sieve->scriptname)) {
-					sieve_send(sieve, "NO \"Server error\"");
-					goto doneupload;
-				}
-			}
-			sieve_send(sieve, "OK");
-		}
-doneupload:
-		free_if(errormsg);
-		free_if(sieve->scriptname);
-		return 0;
-	}
-
-	command = strsep(&s, " ");
+	char *command = strsep(&s, " ");
 
 	if (!strcasecmp(command, "CAPABILITY")) {
 		return handle_capability(sieve);
@@ -242,7 +261,10 @@ doneupload:
 				 * not those for other mailboxes.
 				 * But if that were possible, then the other branch would be useful. */
 				if (sieve->node->user->id) {
-					bbs_transfer_home_config_dir(sieve->node->user->id, buf2, buf2len);
+					if (bbs_transfer_home_config_dir(sieve->node->user->id, buf2, buf2len)) {
+						sieve_send(sieve, "NO Failed to initialize user profile");
+						return -1;
+					}
 					sieve->sievedir = buf2;
 				} else {
 					sieve->sievedir = mailbox_maildir(sieve->mbox);
@@ -264,14 +286,21 @@ doneupload:
 		} else {
 			sieve_send(sieve, "NO Unsupported auth method");
 		}
-	} else if (!strcasecmp(command, "STARTTLS")) {
+	} else if (!strcasecmp(command, "STARTTLS")) { /* RFC3207 STARTTLS */
 		if (sieve->node->secure) {
 			sieve_send(sieve, "NO Already using TLS");
 		} else if (!ssl_available()) {
 			sieve_send(sieve, "NO TLS is unavailable");
 		} else {
 			sieve_send(sieve, "OK");
-			sieve->dostarttls = 1;
+			bbs_debug(3, "Starting TLS\n");
+			if (bbs_node_starttls(sieve->node)) {
+				return -1; /* Just abort */
+			}
+			bbs_readline_flush(rldata); /* Prevent STARTTLS command injection by resetting the buffer after TLS upgrade */
+			if (handle_capability(sieve)) { /* Must reissue after STARTTLS (RFC 5804 2.2) */
+				return -1;
+			}
 		}
 	} else if (!strcasecmp(command, "NOOP")) {
 		sieve_send(sieve, "OK \"NOOP completed\"");
@@ -428,12 +457,12 @@ doneupload:
 		REQUIRE_ARGS(s);
 		STRIP_QUOTES(s);
 		if (sieve_script_name_to_path(sieve, s, path, sizeof(path))) {
-			sieve_send(sieve, "NO (NONEXISTENT) No such script\n");
+			sieve_send(sieve, "NO (NONEXISTENT) No such script");
 			return 0;
 		}
 		fp = fopen(path, "r");
 		if (!fp) {
-			sieve_send(sieve, "NO (NONEXISTENT) No such script\n");
+			sieve_send(sieve, "NO (NONEXISTENT) No such script");
 			return 0;
 		}
 		fseek(fp, 0L, SEEK_END);
@@ -442,17 +471,23 @@ doneupload:
 		sieve_send(sieve, "{%ld}", size);
 		size = 0;
 		while ((fgets(buf, sizeof(buf), fp))) {
+			ssize_t wres;
 			size_t len = strlen(buf);
-			size += bbs_node_write(sieve->node, buf, (unsigned int) len);
+			wres = bbs_node_fd_writef(sieve->node, sieve->node->wfd, buf, (unsigned int) len);
+			if (wres < 0) {
+				bbs_debug(2, "Aborting GETSCRIPT response due to failure to write %lu bytes\n", len);
+				return -1;
+			}
+			size += wres;
 		}
 		fclose(fp);
 		bbs_debug(5, "Sent %ld-byte script\n", size);
 		sieve_send(sieve, ""); /* The RFC suggests this, and the Thunderbird Sieve editor extension wants to see an empty line after the script */
 		sieve_send(sieve, "OK");
 	} else if (!strcasecmp(command, "PUTSCRIPT")) {
-		return putscript_helper(sieve, s, 1);
+		return putscript_helper(sieve, s, 1, rldata);
 	} else if (!strcasecmp(command, "CHECKSCRIPT")) {
-		return putscript_helper(sieve, s, 0);
+		return putscript_helper(sieve, s, 0, rldata);
 	} else {
 		bbs_warning("Unhandled command '%s'\n", command);
 		sieve_send(sieve, "BAD Unrecognized command");
@@ -476,39 +511,9 @@ static void handle_client(struct sieve_session *sieve)
 		if (res < 0) {
 			break;
 		}
-		if (sieve->fp) { /* Uploading a file */
-			sieve->uploadsofar += (unsigned int) res + 2; /* Add the CR LF back */
-			if (sieve->scriptname && sieve->uploadsofar > sieve->quotaleft) { /* Only check quota for PUTSCRIPT, but not CHECKSCRIPT */
-				sieve_send(sieve, "NO (QUOTA/MAXSIZE) Quota exceeded");
-				break; /* Extreme, but it's highly unlikely anyone would exceed email quota by uploading a Sieve script... come on, folks. */
-			}
-			fwrite(buf, sizeof(char), (size_t) res, sieve->fp); /* Append */
-			if (sieve->uploadsofar >= sieve->uploadexpected) {
-				if (sieve->uploadsofar > sieve->uploadexpected) { /* We already added 2 for the final CR LF so should never be more than */
-					bbs_warning("Received %u/%u byte upload\n", sieve->uploadsofar, sieve->uploadexpected);
-				} else {
-					bbs_debug(5, "Received %u/%u byte upload\n", sieve->uploadsofar, sieve->uploadexpected);
-				}
-			} else {
-				fwrite("\r\n", sizeof(char), STRLEN("\r\n"), sieve->fp); /* Don't do it the very last time or we'll have an extra CR LF */
-				continue;
-			}
-		} else {
-			bbs_debug(6, "%p => %s\n", sieve, buf);
-		}
-		if (sieve_process(sieve, buf, buf2, sizeof(buf2))) {
+		bbs_debug(6, "%p => %s\n", sieve, buf);
+		if (sieve_process(sieve, buf, buf2, sizeof(buf2), &rldata)) {
 			break;
-		}
-		if (sieve->dostarttls) { /* RFC3207 STARTTLS */
-			bbs_debug(3, "Starting TLS\n");
-			sieve->dostarttls = 0;
-			if (bbs_node_starttls(sieve->node)) {
-				break; /* Just abort */
-			}
-			bbs_readline_flush(&rldata); /* Prevent STARTTLS command injection by resetting the buffer after TLS upgrade */
-			if (handle_capability(sieve)) { /* Must reissue after STARTTLS */
-				return;
-			}
 		}
 	}
 }
@@ -524,8 +529,6 @@ static void *__sieve_handler(void *varg)
 	sieve.node = node;
 
 	handle_client(&sieve);
-
-	sieve_cleanup(&sieve);
 
 	bbs_node_exit(node);
 	return NULL;
