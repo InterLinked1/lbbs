@@ -28,11 +28,6 @@
 #include <signal.h>
 #include <dirent.h>
 
-#define TMP_HOSTS_FILE "/etc/hosts.lbbs.bak"
-#define SAVE_HOSTS() system("cp /etc/hosts " TMP_HOSTS_FILE)
-#define RESTORE_HOSTS() system("mv " TMP_HOSTS_FILE " /etc/hosts")
-#define RESET_HOSTS() RESTORE_HOSTS(); SAVE_HOSTS();
-
 static int pre(void)
 {
 	test_preload_module("mod_mail.so");
@@ -224,9 +219,6 @@ static int run(void)
 	CLOSE(imapfd); /* reloading mod_mail will kick the IMAP client, we'll need to open the connection again */
 
 	ENSURE_TMP_QUEUE_FILES_CLEANED_UP();
-
-#define TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN "loopback.example.com"
-#define TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK "loopback@" TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN
 
 	/* Initially, we add the loopback domain with a valid but unreachable address,
 	 * so delivery will fail temporarily (rather than permanently).

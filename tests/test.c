@@ -1331,6 +1331,7 @@ static int run_test(const char *filename, int multiple)
 				if (WIFSIGNALED(wstatus)) { /* Child terminated by signal (probably SIGSEGV?) */
 					int sig = WTERMSIG(wstatus);
 					bbs_error("Process %d (%s) killed, signal %d (%s)\n", childpid, filename, sig, bbs_signal_name(sig));
+					res = -1; /* Automatic fail, since shutdown was not clean */
 				}
 			}
 			bbs_debug(3, "Test %s return code so far is %d\n", filename, res);

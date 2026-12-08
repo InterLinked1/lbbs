@@ -64,3 +64,11 @@ int test_make_messages(const char *recipient, int nummsg);
 		bbs_error("Resource leak: files exist matching path '/tmp/smtp*'\n"); \
 		goto cleanup; \
 	}
+
+#define TMP_HOSTS_FILE "/etc/hosts.lbbs.bak"
+#define SAVE_HOSTS() system("cp /etc/hosts " TMP_HOSTS_FILE)
+#define RESTORE_HOSTS() system("mv " TMP_HOSTS_FILE " /etc/hosts")
+#define RESET_HOSTS() RESTORE_HOSTS(); SAVE_HOSTS();
+
+#define TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN "loopback.example.com"
+#define TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK "loopback@" TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN

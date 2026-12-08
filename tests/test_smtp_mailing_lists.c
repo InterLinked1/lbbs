@@ -18,6 +18,7 @@
  */
 
 #include "test.h"
+#include "email.h" /* use host file related macros */
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -48,7 +49,12 @@ static int pre(void)
 	TEST_ADD_CONFIG("net_imap.conf");
 	TEST_ADD_CONFIG("mod_smtp_mailing_lists.conf");
 
+	/* For the very last test: */
+	TEST_ADD_CONFIG("bbs.conf"); /* For short connect() timeout */
+	test_load_module("mod_sysop.so");
 	TEST_RESET_MKDIR(TEST_MAIL_DIR);
+	SAVE_HOSTS();
+	ADD_TO_HOSTS_FILE(TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN, "192.0.2.0"); /* TEST-NET-1 */
 	return 0;
 }
 
@@ -257,11 +263,58 @@ static int run(void)
 	SWRITE(client1, "g2 FETCH 9 (BODY.PEEK[HEADER.FIELDS (From)])" ENDL);
 	CLIENT_EXPECT_EVENTUALLY(client1, "From: \"External Sender\" <external=" TEST_EXTERNAL_DOMAIN "@" TEST_HOSTNAME ">");
 
+	/* Manually send a message with an envelope sender of the list address,
+	 * in a manner that triggers a bounce to the address. */
+	close(clientfd);
+	close_if(client1);
+	TEST_ADD_SUBCONFIG("smtp_dsn", "net_smtp.conf"); /* has relayout=yes, that's all we need */
+	TEST_CLI_COMMAND("reload net_smtp");
+	TEST_CLI_COMMAND("load mod_smtp_delivery_external");
+
+	clientfd = test_make_socket(587);
+	REQUIRE_FD(clientfd);
+
+	if (handshake(clientfd, 0)) {
+		goto cleanup;
+	}
+
+	/* Log in */
+	SWRITE(clientfd, "AUTH PLAIN\r\n");
+	CLIENT_EXPECT(clientfd, "334");
+	SWRITE(clientfd, TEST_SASL "\r\n");
+	CLIENT_EXPECT(clientfd, "235");
+
+	/* First, we have to send it to an "external" address to force it to go into queue. */
+	SWRITE(clientfd, "MAIL FROM:<bouncelist@" TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN ">\r\n");
+	CLIENT_EXPECT(clientfd, "250");
+	SWRITE(clientfd, "RCPT TO:<bouncelist@" TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN ">\r\n");
+	CLIENT_EXPECT(clientfd, "250");
+	if (send_body(clientfd, TEST_EMAIL, 0)) {
+		goto cleanup;
+	}
+	CLIENT_EXPECT(clientfd, "250");
+
+	/* Wait for the outgoing attempt to temporarily fail and finish (will abort connect after 1 second) */
+	usleep(1050000);
+
+	/* Now that it has been accepted for what was originally an "external" domain,
+	 * we modify the hosts file to make the domain loop back, so that we'll
+	 * deliver the message back to ourselves and we won't reject it at RCPT TO. */
+	RESET_HOSTS();
+	ADD_TO_HOSTS_FILE(TEST_EMAIL_EXTERNAL_OUTGOING_LOOPBACK_DOMAIN, "127.0.0.1");
+	TEST_ADD_SUBCONFIG("smtp_loopback", "mod_mail.conf");
+	TEST_CLI_COMMAND("reload mod_mail");
+	TEST_CLI_COMMAND("runq"); /* Need to manually run queue immediately (by default, queue execution is delayed at startup) */
+
+	/* If we don't crash, this test succeeds (see LBBS-172) */
+	usleep(100000);
+
 	res = 0;
 
 cleanup:
 	close(clientfd);
 	close_if(client1);
+	RESTORE_HOSTS();
 	return res;
 }
 

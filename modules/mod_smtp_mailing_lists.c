@@ -728,8 +728,18 @@ static int blast_exploder(struct smtp_session *smtp, struct smtp_response *resp,
 		size_t msglen;
 		FILE *fp;
 
+		/* Node required for posts, but not necessarily to handle bounces, etc. */
+		/* Note: While messages via the mailing list itself are currently sent with
+		 * envelope sender list+bounce, if a message is manually sent with
+		 * the envelope sender of just "list", then a bounce could come back to the bare address;
+		 * just abort in this case. */
+		if (!smtp_node(smtp)) {
+			bbs_debug(1, "No SMTP node, aborting\n");
+			smtp_abort(resp, 550, 5.7.2, "You are not authorized to post to this list");
+			return -1;
+		}
+
 		/* First, validate what permissions the sending user has for this list */
-		bbs_assert_exists(smtp_node(smtp)); /* Node required for posts, but not necessarily to handle bounces, etc. */
 		if (!sender_authorized(l, smtp, from)) {
 			bbs_auth("Unauthorized attempt to post to list %s by %s (%s) (fromlocal: %d)\n",
 				user, from, fromlocal ? bbs_username(smtp_node(smtp)->user) : "", fromlocal);
