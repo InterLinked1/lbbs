@@ -154,7 +154,7 @@ static int putscript_helper(struct sieve_session *sieve, char *s, int put, struc
 		return 0;
 	}
 
-	/* A non-synchronizing litereal is used for ManageSieve
+	/* A non-synchronizing literal is used for ManageSieve
 	 * (also possible with IMAP, but not required for a server to support that).
 	 * This means the input follows, and in fact may already be in the readline
 	 * buffer. */
@@ -201,13 +201,11 @@ static int putscript_helper(struct sieve_session *sieve, char *s, int put, struc
 	/* Check its validity */
 	if (sieve_validate_script(template, sieve->mbox, &errormsg)) {
 		sieve_send(sieve, "NO \"%s\"", S_IF(errormsg));
-		unlink(template);
 	} else {
 		/* If we're good to go, rename the file if we have a target. */
 		if (scriptname) { /* PUTSCRIPT (but not CHECKSCRIPT) */
 			if (bbs_rename(template, scriptname)) {
 				sieve_send(sieve, "NO \"Server error\"");
-				unlink(template);
 				goto doneupload;
 			}
 		}
@@ -215,6 +213,7 @@ static int putscript_helper(struct sieve_session *sieve, char *s, int put, struc
 	}
 
 doneupload:
+	unlink(template);
 	free_if(errormsg);
 	return 0;
 }

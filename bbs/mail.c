@@ -83,6 +83,15 @@ static int load_config(void)
 	bbs_config_val_set_str(cfg, "defaults", "to", default_to, sizeof(default_to));
 	bbs_config_val_set_str(cfg, "defaults", "from", default_from, sizeof(default_from));
 	bbs_config_unlock(cfg);
+
+	/* Further operations will fail at runtime if these values are not set: */
+	if (s_strlen_zero(default_to)) {
+		bbs_warning("No default 'to' address is configured in mail.conf\n");
+	}
+	if (s_strlen_zero(default_from)) {
+		bbs_warning("No default 'from' address is configured in mail.conf\n");
+	}
+
 	return 0;
 }
 

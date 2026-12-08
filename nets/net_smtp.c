@@ -30,6 +30,7 @@
  * - RFC 3461 DSN (the format is mostly implemented, but needs fuller integration)
  * - RFC 3798 Message Disposition Notification
  * - RFC 6531 SMTPUTF8
+ * - RFC 8689 REQUIRETLS
  *
  * \note Not currently supported, and no current plans to support:
  * - VRFY, EXPN (somewhat intentionally) - could be useful when authenticated, though
@@ -3672,6 +3673,9 @@ static int handle_data(struct smtp_session *smtp, char *s, struct readline_data 
 				smtp->failures++;
 				break;
 			} else if (fromaddresses > 1) {
+				/* RFC 7489 Section 5 requires a single, properly formed RFC5322.From header;
+				 * this helps prevent multi-header exploits designed to bypass DMARC evaluation.
+				 * So, if the message has multiple From headers (or From header addresses), reject it. */
 				smtp_reply(smtp, 550, 5.7.1, "Messages with multiple From addresses are not accepted");
 				smtp->failures++;
 				break;
@@ -3719,7 +3723,7 @@ static int handle_data(struct smtp_session *smtp, char *s, struct readline_data 
 					/*! \todo This check is not entirely robust. We need to also see if there are multiple addresses within a header,
 					 * not just if there are multiple headers.
 					 * Additionally, the rudimentary parsing in DATA doesn't handle multiline headers. */
-					bbs_warning("Message has more than one From header?\n");
+					bbs_debug(1, "Message has more than one From header?\n"); /* Rejection is done above, not here */
 				}
 				fromaddresses++;
 				REPLACE(smtp->fromheader, newfromhdraddr);

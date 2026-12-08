@@ -43,6 +43,13 @@ int __attribute__ ((format (gnu_printf, 3, 4))) bbs_sysop_email(struct bbs_user 
 	va_list ap;
 
 	if (user) {
+		/* Note: We set the Reply-To address here,
+		 * but the default From identity of the BBS will be used for the message. */
+		/*! \todo It *might* be desirable to at least use the user's username (or guest alias)
+		 * as the friendly name for the From header (keeping the default email address the BBS uses to send mail).
+		 * That way, when the sysop replies, the reply is auto-populated with "User XYZ wrote:" rather than "My BBS wrote:".
+		 * That would require some address manipulation to strip out the default name (if any) in mail.conf
+		 * and plug in the name we provide here. */
 		if (!strlen_zero(bbs_user_email(user))) {
 			/* If logged in as guest, it is certainly possible guestname and guestemail might not be set.
 			 * (askinfo=no could be set).

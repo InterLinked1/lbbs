@@ -266,7 +266,7 @@ static ssize_t send_filtered_headers(struct imap_session *imap, struct fetch_bod
 	 * No matter how large of a static buffer we use, it's always possible that the headers will be longer.
 	 * Downside of that would be efficiency, since that could be a lot of large allocations/deallocations
 	 * for a FETCH 1:* operation. */
-	char headersbuf[32768];
+	char headersbuf[MAX_EMAIL_HEADER_LENGTH];
 	size_t headersbuflen = sizeof(headersbuf);
 	char *buf = headersbuf;
 	size_t len = headersbuflen;
@@ -963,7 +963,7 @@ static int process_fetch(struct imap_session *imap, int usinguid, struct fetch_r
 	}
 
 	while (fno < files && (entry = entries[fno++])) {
-		char response[32768]; /* XXX This probably should be dynamically allocated or allocated as large as is needed. Have seen as large as 18k+ in the wild */
+		char response[MAX_EMAIL_HEADER_LENGTH];
 		char *buf = response;
 		int len = sizeof(response);
 		unsigned int msguid;

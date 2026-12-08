@@ -555,7 +555,7 @@ static int script_exec(struct smtp_msg_process *mproc, const char *scriptfile)
 		bbs_error("sieve2_execute %d: %s\n", res, sieve2_errstr(res));
 		goto cleanup;
 	}
-	bbs_debug(4, "Action %s\n", sieve.actiontaken ? "taken" : "not taken");
+	bbs_debug(4, "Sieve script %s: Action %s\n", scriptfile, sieve.actiontaken ? "taken" : "not taken");
 
 cleanup:
 	res = sieve2_free(&sieve2_context);

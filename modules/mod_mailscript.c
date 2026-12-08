@@ -304,7 +304,7 @@ static int header_match(struct smtp_msg_process *mproc, const char *filename, co
 	regex_t regexbuf;
 	int regcompiled = 0;
 	char headerval[1000];
-	char fullheaderval[32768];
+	char fullheaderval[MAX_EMAIL_HEADER_LENGTH];
 	char *fullheaderpos = fullheaderval;
 	size_t fullheaderleft = sizeof(fullheaderval);
 	size_t headerlen;

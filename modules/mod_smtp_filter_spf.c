@@ -66,6 +66,7 @@ static int prepend_spf(struct smtp_filter_data *f)
 	if (spf_response) {
 		const char *spfresult = SPF_strresult(SPF_response_result(spf_response));
 		if (VALID_SPF(spfresult)) {
+			/* Note: The header value below can end in a ';' at the end of the header; that is legal and not uncommon. */
 			smtp_filter_add_header(f, "Received-SPF", SPF_response_get_received_spf_value(spf_response));
 			/* We can use just the short name for Authentication-Results header.
 			 * No need to duplicate the entire header value for that. */

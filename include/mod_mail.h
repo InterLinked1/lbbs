@@ -29,6 +29,9 @@ struct dirent;
 /* RFC 3696 Section 3 (updated by erratum to 256, but doesn't hurt to use the original, longer length) */
 #define MAX_EMAIL_ADDRESS_LENGTH 320
 
+/* Microsoft and Google both allow up to 32 KB for a single header value, so we are in good company with this value. */
+#define MAX_EMAIL_HEADER_LENGTH 32768
+
 /*! \brief RFC 5423 Section 4 message store events */
 enum mailbox_event_type {
 	/* Message Addition and Deletion */

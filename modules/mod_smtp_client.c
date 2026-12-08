@@ -95,6 +95,8 @@ static void process_capabilities(int *restrict caps, size_t *restrict maxsendsiz
 	} else if (!strcmp(capname, "PIPECONNECT")) {
 		/* Don't care about, at the moment, but could be used in the future to optimize:
 		 * https://www.exim.org/exim-html-current/doc/html/spec_html/ch-main_configuration.html */
+	} else if (!strcmp(capname, "REQUIRETLS")) {
+		/* RFC 8689 REQUIRETLS. Don't care about currently, may in the future */
 	} else if (!strcmp(capname, "AUTH=LOGIN PLAIN")) {
 		/* Ignore: this SMTP server advertises this capability (even though it's malformed) to support some broken clients */
 	} else if (!strcasecmp(capname, "OK")) {
