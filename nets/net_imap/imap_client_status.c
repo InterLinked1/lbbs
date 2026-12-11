@@ -322,7 +322,7 @@ static int status_size_fetch_incremental(struct imap_client *client, const char 
 	return 0;
 }
 
-static int append_size_item(struct imap_client *client, const char *remotename, char *remote_status_resp, const char *tag)
+static int append_size_item(struct imap_client *client, const char *remotename, char *remote_status_resp, size_t remote_status_resp_len, const char *tag)
 {
 	size_t curlen;
 	char buf[256] = ""; /* Might not be a cached STATUS */
@@ -330,6 +330,7 @@ static int append_size_item(struct imap_client *client, const char *remotename, 
 	int cached = 0, force = 0;
 	char *tmp;
 	int any_messages;
+	int len;
 
 	/* Check the cache to see if we've already done a FETCH 1:* before and if the mailbox has changed since.
 	 * If not, the SIZE will be the same as last time, and we can just return that.
@@ -438,7 +439,10 @@ static int append_size_item(struct imap_client *client, const char *remotename, 
 		return -1;
 	}
 	*tmp = '\0';
-	snprintf(tmp, sizeof(remote_status_resp) - (size_t) (tmp - remote_status_resp), " SIZE %lu)", mb_size);
+	len = snprintf(tmp, remote_status_resp_len - (size_t) (tmp - remote_status_resp), " SIZE %lu)", mb_size);
+	if (len >= (int) (remote_status_resp_len - (size_t) (tmp - remote_status_resp))) {
+		bbs_warning("Required %d bytes to append SIZE, but only have %lu\n", len, remote_status_resp_len - (size_t) (tmp - remote_status_resp));
+	}
 
 	if (!cached) {
 		/* Cache all of this for next time, so we don't have to issue a FETCH 1:* (which can be VERY slow)
@@ -640,7 +644,7 @@ ssize_t remote_status(struct imap_client *client, const char *remotename, const 
 	 */
 
 	if (size && !strstr(remote_status_resp, "SIZE ")) { /* If we want SIZE and the server didn't send it, calculate it. */
-		res = append_size_item(client, remotename, remote_status_resp, tag);
+		res = append_size_item(client, remotename, remote_status_resp, sizeof(remote_status_resp), tag);
 		if (res) {
 			return res;
 		}
@@ -659,7 +663,6 @@ int imap_client_send_converted_status_response(struct imap_client *client, const
 	 * To do this, insert imap->virtprefix before the mailbox name.
 	 * In practice, easier to just reconstruct the STATUS as needed. */
 	tmp = strrchr(response, '('); /* Again, look for the last ( since the mailbox name could contain it */
-
 	safe_strncpy(converted, remotename, sizeof(converted));
 	bbs_strreplace(converted, client->virtdelimiter, HIERARCHY_DELIMITER_CHAR); /* Convert remote delimiter back to local for client response */
 

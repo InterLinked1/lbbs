@@ -1851,7 +1851,7 @@ int maildir_parse_uid_from_filename(const char *filename, unsigned int *uid)
 	return 0;
 }
 
-static int imap_client_parse_capabilities(struct bbs_tcp_client *client, int *capsptr)
+static int imap_client_parse_capabilities(struct bbs_tcp_client *client, struct bbs_url *url, int *capsptr)
 {
 	char *cur, *capstring;
 	int caps = 0;
@@ -1949,7 +1949,7 @@ static int imap_client_parse_capabilities(struct bbs_tcp_client *client, int *ca
 		} else if (!strcmp(cur, "LOGINDISABLED")) { /* RFC 3501 7.2.1 */
 			/* Could happen if we connect to a plain text port and STARTTLS is required.
 			 * Here we only support implicit TLS */
-			bbs_warning("IMAP server does not support login\n");
+			bbs_warning("IMAP server %s does not support login\n", url->host);
 			return -1;
 		} else if (STARTS_WITH(cur, "APPENDLIMIT=")) {
 			/*! \todo This should be stored somewhere */
@@ -1982,7 +1982,7 @@ int imap_client_login(struct bbs_tcp_client *client, struct bbs_url *url, struct
 		}
 		if (STARTS_WITH(client->buf, "* CAPABILITY")) {
 			ok_had_caps = 1; /* Don't need to parse again until authenticated */
-			if (imap_client_parse_capabilities(client, capsptr)) { /* Parse unauthenticated capabilities */
+			if (imap_client_parse_capabilities(client, url, capsptr)) { /* Parse unauthenticated capabilities */
 				return -1;
 			}
 		}
@@ -2001,7 +2001,7 @@ int imap_client_login(struct bbs_tcp_client *client, struct bbs_url *url, struct
 			IMAP_CLIENT_SEND(client, "a0 CAPABILITY");
 			IMAP_CLIENT_EXPECT(client, "* CAPABILITY ");
 		}
-		if (imap_client_parse_capabilities(client, capsptr)) { /* Parse unauthenticated capabilities */
+		if (imap_client_parse_capabilities(client, url, capsptr)) { /* Parse unauthenticated capabilities */
 			return -1;
 		}
 		if (!ok_had_caps) {
@@ -2060,7 +2060,7 @@ int imap_client_login(struct bbs_tcp_client *client, struct bbs_url *url, struct
 		return -1;
 	}
 	if (STARTS_WITH(client->buf, "* CAPABILITY")) {
-		if (imap_client_parse_capabilities(client, capsptr)) {
+		if (imap_client_parse_capabilities(client, url, capsptr)) {
 			return -1;
 		}
 		IMAP_CLIENT_EXPECT(client, "a1 OK");
@@ -2082,7 +2082,7 @@ int imap_client_login(struct bbs_tcp_client *client, struct bbs_url *url, struct
 			IMAP_CLIENT_SEND(client, "a2 CAPABILITY");
 			IMAP_CLIENT_EXPECT(client, "* CAPABILITY ");
 		}
-		if (imap_client_parse_capabilities(client, capsptr)) { /* Parse authenticated capabilities */
+		if (imap_client_parse_capabilities(client, url, capsptr)) { /* Parse authenticated capabilities */
 			return -1;
 		}
 		if (!ok_had_caps) {
