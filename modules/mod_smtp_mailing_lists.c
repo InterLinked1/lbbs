@@ -760,7 +760,13 @@ static int blast_exploder(struct smtp_session *smtp, struct smtp_response *resp,
 			return -1;
 		}
 
-		bbs_tempname("exploder", tmpattach, sizeof(tmpattach));
+		/* We don't actually rename this file, but we do attempt to use copy_file_range
+		 * to copy from srcfd -> tmpattach. srcfd was created using bbs_renamable_tempname,
+		 * so to ensure copy_file_range can succeed (it will fail on a cross-file system copy,
+		 * resulting in fallback to sendfile), we do the same to ensure the temp file is on
+		 * the same filesystem. */
+		bbs_renamable_tempname("exploder", tmpattach, sizeof(tmpattach));
+
 		fp = bbs_mkftemp(tmpattach, 0600);
 		if (!fp) {
 			/* Local error in processing */
@@ -770,6 +776,7 @@ static int blast_exploder(struct smtp_session *smtp, struct smtp_response *resp,
 
 		if (res) {
 			fclose(fp);
+			bbs_error("Failed to copy from fd %d -> %s\n", srcfd, tmpattach);
 			bbs_delete_file(tmpattach);
 			/* XXX Should probably set a custom error here (list did not accept the message for some policy reason) */
 			return -1;

@@ -1040,8 +1040,12 @@ int bbs_copy_file(int srcfd, int destfd, int start, int bytes)
 		copied = (int) syscall(__NR_copy_file_range, srcfd, &offset, destfd, NULL, (size_t) bytes, 0);
 	}
 #endif
-	if (copied == -1 && errno == ENOSYS) {
-		/* Okay, the actual syscall doesn't even exist. Fall back to sendfile. */
+	if (copied == -1 && (errno == ENOSYS || errno == EXDEV)) {
+		/* Okay, the actual syscall doesn't even exist (or it's a cross-device copy). Fall back to sendfile. */
+		if (errno == EXDEV) {
+			/* This should have been caught earlier and prevented: */
+			bbs_warning("%s %d -> %d failed: %s\n", "copy_file_range", srcfd, destfd, strerror(errno));
+		}
 		fellback = 1;
 		copied = (int) bbs_sendfile(destfd, srcfd, &offset, (size_t) bytes);
 	}
