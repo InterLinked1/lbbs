@@ -16,11 +16,8 @@
  *
  * \note Obsoletes RFC 3028
  *
- * \note This uses the libsieve library, which is
+ * \note This uses a forked version of the libsieve library, which is
  *       the canonical C library for Sieve,
- *       but the library is full of bugs, isn't very flexible,
- *       and isn't maintained anymore.
- *       This should be replaced with a custom library.
  *
  * \author Naveen Albert <bbs@phreaknet.org>
  */
@@ -67,20 +64,18 @@ struct sieve_exec {
  * because dealing with this would be a mess otherwise. */
 #pragma GCC diagnostic ignored "-Wdiscarded-qualifiers"
 
+#ifdef DEBUG_LIBSIEVE
 static int my_debug(sieve2_context_t *s, void *varg)
 {
-#ifdef DEBUG_LIBSIEVE
 	__bbs_log(LOG_DEBUG, 7, __FILE__, __LINE__, sieve2_getvalue_string(s, "function"), "[%d] %s(%s): %s\n",
 		sieve2_getvalue_int(s, "level"),
 		sieve2_getvalue_string(s, "module"),
 		sieve2_getvalue_string(s, "file"),
 		sieve2_getvalue_string(s, "message"));
-#else
-	UNUSED(s);
-#endif
 	UNUSED(varg);
 	return SIEVE2_OK;
 }
+#endif
 
 /*! \brief RFC 5435 Notifications */
 static int my_notify(sieve2_context_t *s, void *varg)
@@ -478,7 +473,9 @@ static int my_getsubaddress(sieve2_context_t *s, void *varg)
 }
 
 sieve2_callback_t sieve_callbacks[] = {
+#ifdef DEBUG_LIBSIEVE
 	{ SIEVE2_DEBUG_TRACE,			my_debug },
+#endif
 	{ SIEVE2_ERRCALL_PARSE,			my_errparse },
 	{ SIEVE2_ERRCALL_RUNTIME,		my_errexec },
 	{ SIEVE2_ERRCALL_ADDRESS,		my_erraddress },
