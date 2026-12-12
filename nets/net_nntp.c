@@ -1488,7 +1488,6 @@ static int cli_feedflushreq(struct bbs_cli_args *a)
 
 	res = nntp_client_connect(nc, &url, !strcmp(url. prot, "nntps"));
 	if (res) {
-		bbs_tcp_client_cleanup(&nc->tcpclient);
 		return -1;
 	}
 

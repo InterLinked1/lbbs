@@ -618,7 +618,9 @@ static void generate_report(struct upstream_groups *grps, time_t start, int allg
 static int suck_client_start(struct nntp_client *nc, struct suck_feed *sf)
 {
 	int res = nntp_client_connect(nc, &sf->serveruri, sf->secure);
-	if (res || stop_sucking) {
+	if (res) {
+		return -1;
+	} else if (stop_sucking) {
 		goto done;
 	}
 

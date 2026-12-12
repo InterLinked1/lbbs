@@ -743,7 +743,9 @@ static void feed_thread(struct site *site)
 	res = nntp_client_connect_retry(nc, &url, site->feed.nntp.secure, (int) feed_retries + 1);
 	site->feed.nntp.connecting = 0;
 	site->feed.nntp.waiting = 0;
-	if (res || site->feed.nntp.wantexit) {
+	if (res) {
+		return; /* nntp_client_connect_retry already calls bbs_tcp_client_cleanup on failure */
+	} else if (site->feed.nntp.wantexit) {
 		goto done;
 	}
 
