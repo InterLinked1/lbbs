@@ -472,7 +472,7 @@ static int sieve_process(struct sieve_session *sieve, char *s, char *buf2, size_
 		while ((fgets(buf, sizeof(buf), fp))) {
 			ssize_t wres;
 			size_t len = strlen(buf);
-			wres = bbs_node_fd_writef(sieve->node, sieve->node->wfd, buf, (unsigned int) len);
+			wres = bbs_node_fd_write(sieve->node, sieve->node->wfd, buf, (unsigned int) len);
 			if (wres < 0) {
 				bbs_debug(2, "Aborting GETSCRIPT response due to failure to write %lu bytes\n", len);
 				return -1;
