@@ -27,6 +27,7 @@
 #include "include/variables.h"
 #include "include/ansi.h"
 #include "include/utils.h"
+#include "include/base64.h"
 
 static int test_parensep(void)
 {
@@ -732,6 +733,59 @@ cleanup:
 	return -1;
 }
 
+static int test_base64_decoding(void)
+{
+	int decodedlen;
+	unsigned char *decoded;
+
+#define BASE64_DECODE(str, lenvar) base64_decode((unsigned const char*) str, STRLEN(str), lenvar)
+
+	decoded = BASE64_DECODE("A=", &decodedlen); /* Non-printable */
+	bbs_test_assert_exists(decoded);
+	free_if(decoded);
+
+	decoded = BASE64_DECODE("==", &decodedlen); /* Only padding */
+	bbs_test_assert_exists(decoded);
+	bbs_test_assert_str_equals((const char*) decoded, ""); /* Empty string */
+	free_if(decoded);
+
+	decoded = BASE64_DECODE("===", &decodedlen); /* Only padding (and 3 bytes of padding, which is invalid) */
+	bbs_test_assert_null(decoded);
+
+	decoded = BASE64_DECODE("f", &decodedlen); /* Non-printable */
+	bbs_test_assert_exists(decoded);
+	free_if(decoded);
+
+	decoded = BASE64_DECODE("", &decodedlen); /* Empty, invalid */
+	bbs_test_assert_null(decoded);
+
+	decoded = BASE64_DECODE("Zg==", &decodedlen); /* Should decode to 'f' */
+	bbs_test_assert_exists(decoded);
+	bbs_test_assert_str_equals((const char*) decoded, "f");
+	free_if(decoded);
+
+	decoded = BASE64_DECODE("Zg", &decodedlen); /* repeat, without padding */
+	bbs_test_assert_exists(decoded);
+	bbs_test_assert_str_equals((const char*) decoded, "f");
+	free_if(decoded);
+
+	decoded = BASE64_DECODE("YSBmZXcgZW5jb2RlZCB3b3Jkcw==", &decodedlen); /* a few encoded words */
+	bbs_test_assert_exists(decoded);
+	bbs_test_assert_str_equals((const char*) decoded, "a few encoded words");
+	free_if(decoded);
+
+	decoded = BASE64_DECODE("YSBmZXcgZW5jb2RlZCB3b3Jkcw", &decodedlen); /* repeat, without padding */
+	bbs_test_assert_exists(decoded);
+	bbs_test_assert_str_equals((const char*) decoded, "a few encoded words");
+	free_if(decoded);
+
+	return 0;
+
+cleanup:
+	free_if(decoded);
+	return -1;
+}
+
 static struct bbs_unit_test tests[] =
 {
 	{ "parensep", test_parensep },
@@ -759,6 +813,7 @@ static struct bbs_unit_test tests[] =
 	{ "URL Decoding", test_url_decoding },
 	{ "Quoted Printable Decode", test_quoted_printable_decode },
 	{ "UTF8 Remove Invalid", test_utf8_remove_invalid },
+	{ "Base64 Decoding", test_base64_decoding },
 };
 
 static int unload_module(void)

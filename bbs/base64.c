@@ -195,18 +195,40 @@ unsigned char *base64_decode(const unsigned char *restrict data, int input_lengt
 {
 	int i, j;
 	int output_length;
+	int input_length_alloc;
 	unsigned char *decoded_data;
 
 	if (input_length % 4 != 0) {
+		/* Some decoders require padded strings, but we try to be tolerant of unpadded ones, since padding can be inferred */
 		bbs_debug(4, "Input has length %d (not 4-byte padded)\n", input_length);
 	}
 
-	output_length = input_length / 4 * 3;
-	if (data[input_length - 1] == '=') {
+	input_length_alloc = ((input_length + 3) / 4) * 4; /* Round up to the nearest multiple of 4, to account for possibly missing padding */
+
+	output_length = (input_length_alloc / 4) * 3;
+
+	/* If padding was provided, exclude it from the output length calculation */
+	if (likely(input_length >= 1) && data[input_length - 1] == '=') {
 		(output_length)--;
+		if (likely(input_length >= 2) && data[input_length - 2] == '=') {
+			(output_length)--;
+			/* A valid base64-encoded string will NEVER have more than two padding chars */
+			if (input_length >= 3 && unlikely(data[input_length - 3] == '=')) {
+				bbs_notice("Can't decode bogus base64 input '%.*s' (too much padding)\n", input_length, data);
+				return NULL;
+			}
+		}
 	}
-	if (data[input_length - 2] == '=') {
-		(output_length)--;
+
+	/* Originally, it was possible for output_length to become negative, if input_length < 4 (e.g. 3 / 4 * 3 = 0)
+	 * We now calculate the output length using the padded length, to ensure this doesn't happen,
+	 * but if for some reason the output length isn't positive here, something is wrong and we should abort.
+	 *
+	 * Note that an empty string would have an output_length of 1 (for the NUL terminator). */
+	if (unlikely(output_length <= 0)) {
+		bbs_notice("Can't decode bogus base64 input '%.*s' (input length=%d, with missing padding=%d, output len=%d)\n",
+			input_length, data, input_length, input_length_alloc, output_length);
+		return NULL;
 	}
 
 	decoded_data = (unsigned char*) malloc((size_t) output_length + 1);
@@ -215,11 +237,15 @@ unsigned char *base64_decode(const unsigned char *restrict data, int input_lengt
 	}
 
 	for (i = 0, j = 0; i < input_length;) {
-		uint32_t sextet_a = (uint32_t) (data[i] == '=' ? 0 & i++ : decoding_table[data[i++]]);
-		uint32_t sextet_b = (uint32_t) (data[i] == '=' ? 0 & i++ : decoding_table[data[i++]]);
-		uint32_t sextet_c = (uint32_t) (data[i] == '=' ? 0 & i++ : decoding_table[data[i++]]);
-		uint32_t sextet_d = (uint32_t) (data[i] == '=' ? 0 & i++ : decoding_table[data[i++]]);
-		uint32_t triple = (sextet_a << 3 * 6) + (sextet_b << 2 * 6) + (sextet_c << 1 * 6) + (sextet_d << 0 * 6);
+		uint32_t sextet_a, sextet_b, sextet_c, sextet_d, triple;
+
+		/* If we've run past the end of the original input, just treat the rest as padding */
+		sextet_a = (uint32_t) (i >= input_length || data[i] == '=' ? 0 & i : decoding_table[data[i]]);
+		sextet_b = (uint32_t) (++i >= input_length || data[i] == '=' ? 0 & i : decoding_table[data[i]]);
+		sextet_c = (uint32_t) (++i >= input_length || data[i] == '=' ? 0 & i : decoding_table[data[i]]);
+		sextet_d = (uint32_t) (++i >= input_length || data[i] == '=' ? 0 & i : decoding_table[data[i]]);
+		i++;
+		triple = (sextet_a << 3 * 6) + (sextet_b << 2 * 6) + (sextet_c << 1 * 6) + (sextet_d << 0 * 6);
 
 		if (j < output_length) {
 			decoded_data[j++] = (triple >> 2 * 8) & 0xFF;
