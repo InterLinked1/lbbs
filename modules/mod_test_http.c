@@ -530,6 +530,65 @@ cleanup:
 	return res;
 }
 
+static enum http_response_code post_multipart_nul(struct http_session *http)
+{
+	bbs_test_assert_null(http_post_param(http, "data"));
+	return HTTP_OK;
+
+cleanup:
+	return HTTP_INTERNAL_SERVER_ERROR;
+}
+
+static int test_http_post_multipart_nul(void)
+{
+	int mres, res = -1;
+	char buf[256];
+	char urlstr[84];
+	struct bbs_url url;
+	struct bbs_tcp_client client;
+	struct http_route_uri tests[] = {
+		{ NULL, DEFAULT_TEST_HTTP_PORT, "/nul", HTTP_METHOD_POST, post_multipart_nul },
+	};
+
+	memset(&url, 0, sizeof(url));
+	memset(&client, 0, sizeof(client));
+
+	mres = register_uris(tests, ARRAY_LEN(tests));
+	bbs_test_assert_equals(mres, 0);
+
+	snprintf(urlstr, sizeof(urlstr), "http://127.0.0.1:%u", DEFAULT_TEST_HTTP_PORT);
+	mres = bbs_parse_url(&url, urlstr);
+	bbs_test_assert_equals(mres, 0);
+	mres = bbs_tcp_client_connect(&client, &url, 0, buf, sizeof(buf));
+	bbs_test_assert_equals(mres, 0);
+
+	SWRITE(client.wfd,
+		"POST /nulpart HTTP/1.1\r\n"
+		"Host: localhost:58280\r\n"
+		"Content-Length: 95\r\n" /* 44 + 5 + 46 */
+		"Expect: 100-continue\r\n"
+		"Content-Type: multipart/form-data; boundary=------------------------d74496d66958873e\r\n"
+		"\r\n");
+
+	mres = bbs_tcp_client_expect(&client, "\r\n", 1, SEC_MS(1), "100 Continue");
+	bbs_test_assert_equals(mres, 0);
+
+	SWRITE(client.wfd,
+		"--------------------------d74496d66958873e\r\n"
+		"\0" "abcd" /* Test with NUL as first byte */
+		"\r\n--------------------------d74496d66958873e--");
+
+	mres = bbs_tcp_client_expect(&client, "\r\n", 2, SEC_MS(1), "HTTP/1.1 200");
+	bbs_test_assert_equals(mres, 0);
+
+	res = 0;
+
+cleanup:
+	bbs_tcp_client_cleanup(&client);
+	unregister_uris(tests, ARRAY_LEN(tests));
+	return res;
+}
+
 static char range_tmpfile[TMPNAME_BUFSIZ] = "";
 
 static enum http_response_code range_test(struct http_session *http)
@@ -888,6 +947,7 @@ static struct bbs_unit_test tests[] =
 	{ "HTTP POST Multipart Basic", test_http_post_multipart_basic },
 	{ "HTTP POST File Upload", test_http_post_file_upload },
 	{ "HTTP Header Continuation", test_http_header_continuation },
+	{ "HTTP POST Multipart Malformed", test_http_post_multipart_nul },
 	{ "HTTP GET Range Single", test_http_range_single },
 	{ "HTTP GET Range Multiple", test_http_range_multiple },
 	{ "HTTP Websocket Upgrade", test_http_websocket_upgrade },

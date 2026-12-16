@@ -1200,8 +1200,11 @@ static int parse_multipart_part(struct http_session *http, char *s, size_t len)
 		char *headername;
 		size_t headerlen;
 		if (strlen_zero(header)) {
+			if (!len) {
+				break;
+			}
 			len -= 1; /* This makes the math work out... strsep weirdness */
-			if (len >= 2 && !strncmp(s, "\r\n", 2)) { /* Final CR LF for end of multipart headers. Needed because... strsep weirdness */
+			if (!strlen_zero(s) && len >= 2 && !strncmp(s, "\r\n", 2)) { /* Final CR LF for end of multipart headers. Needed because... strsep weirdness */
 				len -= 2;
 				s += 2;
 			}
