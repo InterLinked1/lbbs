@@ -87,7 +87,7 @@ int nntp_client_connect_retry(struct nntp_client *nc, struct bbs_url *url, int s
 			bbs_tcp_client_cleanup(&nc->tcpclient);
 			continue;
 		} else if (!(code = atoi(nc->buf)) || !(code == NNTP_OK_BANNER_POST || code == NNTP_OK_BANNER_NOPOST)) {
-			bbs_client_err("NNTP connection failed (%s), aborting\n", nc->buf);
+			bbs_notice("NNTP connection failed (%s), aborting\n", nc->buf);
 			bbs_tcp_client_cleanup(&nc->tcpclient);
 			continue;
 		}

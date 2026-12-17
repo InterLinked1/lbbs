@@ -588,7 +588,7 @@ int __bbs_tcp_connect(const char *hostname, int port, const char *file, int line
 			if (errno == EINPROGRESS) {
 				bbs_notice("Aborting connection to %s:%d (timed out after %d second%s)\n", ip, port, option_connect_timeout, ESS(option_connect_timeout));
 			} else {
-				bbs_error("connect: %s\n", strerror(errno));
+				bbs_warning("Connection to %s (%s:%d) failed: %s\n", hostname, ip, port, strerror(errno));
 			}
 			close(sfd);
 			sfd = -1;
