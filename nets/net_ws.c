@@ -1126,7 +1126,7 @@ static void ws_direct_handler(struct bbs_node *node, int secure)
 	int res;
 
 	/* needed for HTTP structure */
-	char buf[2048]; /* Accomodate cookies for other domains being sent, which could result in a huge Cookie header */
+	char buf[MAX_HTTP_REQUEST_SIZE]; /* Accomodate cookies for other domains being sent, which could result in a huge Cookie header */
 	struct readline_data rldata;
 	struct http_session http;
 

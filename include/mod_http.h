@@ -13,6 +13,8 @@
  *
  */
 
+#define MAX_HTTP_REQUEST_SIZE 8192
+
 #define RANGE_SEPARATOR "THIS_STRING_SEPARATES"
 
 enum http_method {

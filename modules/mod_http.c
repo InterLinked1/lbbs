@@ -64,9 +64,8 @@
 #define STRFTIME_FMT "%a, %d %b %Y %T %Z"
 
 #define MAX_REQUEST_HEADERS 100
-#define MAX_REQUEST_HEADER_LENGTH 2048
+#define MAX_REQUEST_HEADER_LENGTH 4096
 #define MAX_URI_LENGTH 1024
-#define MAX_HTTP_REQUEST_SIZE 8192
 #define MAX_HTTP_UPLOAD_SIZE SIZE_MB(20)
 
 #define http_debug(level, fmt, ...) bbs_debug(level, fmt, ## __VA_ARGS__)
