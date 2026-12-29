@@ -464,11 +464,36 @@ int bbs_transfer_get_user_path(struct bbs_node *node, const char *diskpath, char
 }
 
 /*!
+ * \brief Collapse repeated slashes and "." components in a path, in place
+ * \note Prefix comparisons on paths are only meaningful after this has been done
+ */
+static void normalize_path(char *path)
+{
+	const char *src = path;
+	char *dst = path;
+
+	while (*src) {
+		if (*src == '/') {
+			if (src[1] == '/') {
+				src++; /* Skip repeated slash */
+				continue;
+			}
+			if (src[1] == '.' && (src[2] == '/' || !src[2])) {
+				src += 2; /* Skip "/." component */
+				continue;
+			}
+		}
+		*dst++ = *src++;
+	}
+	*dst = '\0';
+}
+
+/*!
  * \brief "Change directories" by constructing a new file path
  * \param node
  * \param function Name of calling function, for logging purposes
  * \param query User-facing directory query, for logging purposes
- * \param fullpath The new full disk path
+ * \param fullpath The new full disk path. Will be normalized in place.
  * \param[out] buf
  * \param len
  * \param require_existence Return error (ENOENT) if path does not exist already
@@ -476,7 +501,7 @@ int bbs_transfer_get_user_path(struct bbs_node *node, const char *diskpath, char
  * \retval -1 on error, with errno set appropriately
  * \note query and buf are probably aliased from the original parent call (e.g. for bbs_transfer_set_disk_path_up)
  */
-static int __transfer_set_path(struct bbs_node *node, const char *function, const char *query, const char *fullpath, char *buf, size_t len, int require_existence)
+static int __transfer_set_path(struct bbs_node *node, const char *function, const char *query, char *fullpath, char *buf, size_t len, int require_existence)
 {
 	const char *p = fullpath + rootlen; /* Skip root prefix */
 
@@ -484,6 +509,10 @@ static int __transfer_set_path(struct bbs_node *node, const char *function, cons
 		bbs_error("Requested directory is outside of transfer root: %s\n", fullpath);
 		return -1;
 	}
+
+	/* The checks here, and in bbs_transfer_operation_allowed_user, compare path prefixes,
+	 * so something like //home/1 or /./home/1 must not get past this point. */
+	normalize_path(fullpath + rootlen);
 
 	if (PATH_STARTS_WITH(p, "/home")) {
 		char homedir[256] = "";

@@ -212,6 +212,12 @@ static int run(void)
 	SWRITE(client1, "CWD /home/" TEST_USER2 ENDL);
 	CLIENT_EXPECT(client1, "431");
 
+	/* Same if the path is not in canonical form (user 2 has user ID 2) */
+	SWRITE(client1, "CWD //home/2" ENDL);
+	CLIENT_EXPECT(client1, "431");
+	SWRITE(client1, "CWD /./home/2" ENDL);
+	CLIENT_EXPECT(client1, "431");
+
 	SWRITE(client1, "REIN" ENDL); /* Log out */
 	CLIENT_EXPECT(client1, "220");
 

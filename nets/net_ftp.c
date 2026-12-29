@@ -168,18 +168,19 @@ static ssize_t ftp_put(struct ftp_session *ftp, int *pasvfdptr, const char *full
 	int pasv_fd = *pasvfdptr;
 	size_t maxuploadsize = bbs_transfer_max_upload_size();
 
-	if (!bbs_transfer_canwrite(ftp->node, fulldir)) {
-		return ftp_write(ftp, 450, "File uploads denied for user\n");
-	}
-
 	bbs_transfer_home_dir_init(ftp->node);
 	bbs_transfer_get_user_path(ftp->node, fulldir, userpath, sizeof(userpath));
 	if (bbs_transfer_set_disk_path_relative_nocheck(ftp->node, userpath, file, fullfile, sizeof(fullfile))) {
 		return ftp_write(ftp, 450, "File \"%s\" not allowed\n", file);
 	}
 
+	/* file can be an absolute path, so check the destination, not the current directory */
+	if (!bbs_transfer_canwrite(ftp->node, fullfile)) {
+		return ftp_write(ftp, 450, "File uploads denied for user\n");
+	}
+
 	/* Overwriting is basically deleting and then writing, unless we're appending */
-	if (!bbs_transfer_candelete(ftp->node, fulldir) && strcmp(flags, "a") && bbs_file_exists(fullfile)) {
+	if (!bbs_transfer_candelete(ftp->node, fullfile) && strcmp(flags, "a") && bbs_file_exists(fullfile)) {
 		return ftp_write(ftp, 450, "File \"%s\" already exists and may not be overwritten\n", file);
 	}
 
@@ -811,6 +812,7 @@ static void *ftp_handler(void *varg)
 				res = ftp_write(ftp, 450, "File \"%s\" already exists\n", rest);
 			} else {
 				MIN_FTP_PRIV(TRANSFER_DESTRUCTIVE, fullfile);
+				MIN_FTP_PRIV(TRANSFER_UPLOAD, newfullfile);
 				if (rename(fullfile, newfullfile)) {
 					res = ftp_write(ftp, 450, "Failed to rename \"%s\"\n", rename_from);
 				} else {
