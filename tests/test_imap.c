@@ -456,6 +456,10 @@ static int run(void)
 	CLIENT_EXPECT_EVENTUALLY(client1, "b3 OK"); /* Can't really test for negative output... */
 	CLIENT_DRAIN(client1);
 
+	/* Without permissions on the mailbox, it can't be renamed into our own namespace either */
+	SWRITE(client1, "b4 RENAME \"Other Users." TEST_USER2 ".sharedmbox\" renamedmbox" ENDL);
+	CLIENT_EXPECT(client1, "b4 NO [NOPERM]");
+
 	close_if(client2);
 
 	/* SORT */

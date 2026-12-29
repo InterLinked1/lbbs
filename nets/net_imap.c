@@ -3989,7 +3989,7 @@ static int handle_rename(struct imap_session *imap, char *s)
 	}
 	imap_translate_dir(imap, new, newpath, sizeof(newpath), &destacl); /* Don't care about return value since if it already exists, we'll abort. */
 	IMAP_REQUIRE_ACL(destacl, IMAP_ACL_MAILBOX_CREATE);
-	IMAP_REQUIRE_ACL(destacl, IMAP_ACL_MAILBOX_DELETE);
+	IMAP_REQUIRE_ACL(srcacl, IMAP_ACL_MAILBOX_DELETE);
 	if (!eaccess(newpath, R_OK)) {
 		imap_reply(imap, "NO [ALREADYEXISTS] Mailbox already exists");
 		return 0;
