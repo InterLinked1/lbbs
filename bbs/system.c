@@ -1000,7 +1000,7 @@ int __bbs_execvpe(struct bbs_node *node, struct bbs_exec_params *e, const char *
 #endif
 		if (e->isolated) {
 			struct utsname uts;
-			char pidbuf[15];
+			char pidbuf[16];
 			char oldroot[384 + STRLEN("/.old")], newroot[384];
 			char homedir[438];
 			struct bbs_user *user = e->user ? e->user : node->user; /* If user is overriden, use the override, otherwise, use the node's user */
@@ -1010,12 +1010,13 @@ int __bbs_execvpe(struct bbs_node *node, struct bbs_exec_params *e, const char *
 			}
 
 			/* Wait until parent has updated mappings. */
-			res = (int) full_read(procpipe[0], pidbuf, sizeof(pidbuf));
+			res = (int) full_read(procpipe[0], pidbuf, sizeof(pidbuf) - 1);
 			if (res < 1) {
 				fprintf(stderr, "read returned %d for fd %d: %s\n", res, procpipe[0], strerror(errno));
 				_exit(errno);
 			}
 			bbs_std_close(procpipe[0]);
+			pidbuf[res] = '\0';
 
 			/* Prepare temporary container */
 			if (clone_container(newroot, sizeof(newroot), atoi(pidbuf))) {
