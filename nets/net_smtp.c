@@ -1285,7 +1285,12 @@ static int handle_mail(struct smtp_session *smtp, char *s)
 	if (strlen_zero(from)) {
 		/* Empty MAIL FROM. This means postmaster, i.e. an email that should not be auto-replied to.
 		 * This does bypass some checks below, but we shouldn't reject such mail. */
-		bbs_debug(5, "MAIL FROM is empty\n");
+		if (smtp_relay_authorized_any(smtp)) {
+			bbs_debug(5, "MAIL FROM is empty, but %s is authorized to relay mail\n", smtp->node->ip);
+			smtp->tflags.relay = 1;
+		} else {
+			bbs_debug(5, "MAIL FROM is empty\n");
+		}
 		smtp->fromlocal = 0;
 		REPLACE(smtp->from, "");
 		smtp_reply(smtp, 250, 2.0.0, "OK");
